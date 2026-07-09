@@ -63,7 +63,7 @@ Pega:
 
 if [ -z "$SSH_CONNECTION" ] && [ -z "$DISPLAY" ]; then
     cd /home/cerebrino/consola
-    DISPLAY=:0 SDL_VIDEODRIVER=x11 sudo /usr/bin/startx /home/cerebrino/.xinitrc >> /tmp/launcher.log 2>&1 &
+    DISPLAY=:0 SDL_VIDEODRIVER=x11 /usr/bin/startx /home/cerebrino/.xinitrc >> /tmp/launcher.log 2>&1 &
 fi
 ```
 
@@ -74,26 +74,7 @@ Hazlo ejecutable:
 sudo chmod +x /etc/profile.d/launcher.sh
 ```
 
-### 3. Configuración de Sudoers (sin contraseña para startx)
-Permite que cerebrino ejecute startx sin contraseña:
-
-```bash
-sudo nano /etc/sudoers.d/cerebrino-x11
-```
-
-Pega:
-```
-cerebrino ALL=(ALL) NOPASSWD: /usr/bin/startx
-```
-
-Guarda: `Ctrl+O` + `Enter`, `Ctrl+X`.
-
-Verifica que el archivo tenga permisos correctos:
-```bash
-sudo chmod 0440 /etc/sudoers.d/cerebrino-x11
-```
-
-### 4. Configuración de X11 (.xinitrc)
+### 3. Configuración de X11 (.xinitrc)
 Crea el archivo que ejecuta el launcher en el home de cerebrino:
 
 ```bash
@@ -117,26 +98,6 @@ Guarda: `Ctrl+O` + `Enter`, `Ctrl+X`.
 Hazlo ejecutable:
 ```bash
 chmod +x ~/.xinitrc
-```
-
-### 5. Permisos de Dispositivos (/dev/tty0)
-Configura los permisos para que X pueda acceder a tty0 de forma permanente:
-
-```bash
-sudo nano /etc/udev/rules.d/99-tty.rules
-```
-
-Pega:
-```
-KERNEL=="tty0", MODE="0666"
-```
-
-Guarda: `Ctrl+O` + `Enter`, `Ctrl+X`.
-
-Recarga las reglas de udev:
-```bash
-sudo udevadm control --reload-rules
-sudo udevadm trigger
 ```
 
 ## Estructura de Directorios Esperada
@@ -183,23 +144,9 @@ Debe mostrar permisos con `x` (ejecutable).
 ls -la ~/.xinitrc
 ```
 
-Debe mostrar: `-rwxrwxr-x 1 cerebrino cerebrino 179 ...`
+Debe mostrar: `-rwxrwxr-x 1 cerebrino cerebrino ...`
 
-### 3. Verificar sudoers
-```bash
-sudo cat /etc/sudoers.d/cerebrino-x11
-```
-
-Debe mostrar: `cerebrino ALL=(ALL) NOPASSWD: /usr/bin/startx`
-
-### 4. Verificar permisos de /dev/tty0
-```bash
-ls -la /dev/tty0
-```
-
-Debe mostrar: `crw-rw-rw-` (permisos 666)
-
-### 5. Verificar que virtualenv existe
+### 3. Verificar que virtualenv existe
 ```bash
 ls -la ~/consola/venv/bin/activate
 ```
@@ -210,12 +157,11 @@ ls -la ~/consola/venv/bin/activate
 2. **Autologin** → cerebrino inicia sesión automáticamente en tty1
 3. **Shell profile** → se ejecuta `/etc/profile.d/launcher.sh`
 4. **Detección** → launcher.sh verifica que NO hay SSH y no hay DISPLAY
-5. **Inicio de X11** → lanza `sudo startx /home/cerebrino/.xinitrc`
-6. **Startx** → como root, puede acceder a `/dev/tty0` y `/dev/tty2`
-7. **X Server** → inicia Xorg en display :0
-8. **xinit** → ejecuta `~/.xinitrc` con las variables de entorno de X
-9. **xinitrc** → activa virtualenv y ejecuta `game-launcher/main.py`
-10. **Launcher** → abre en X11 con `SDL_VIDEODRIVER=x11`
+5. **Inicio de X11** → lanza `startx /home/cerebrino/.xinitrc`
+6. **X Server** → inicia Xorg en display :0
+7. **xinit** → ejecuta `~/.xinitrc` con las variables de entorno de X
+8. **xinitrc** → activa virtualenv y ejecuta `game-launcher/main.py`
+9. **Launcher** → abre en X11 con `SDL_VIDEODRIVER=x11`
 
 ## Logs y Debugging
 
@@ -248,15 +194,11 @@ Debe mostrar: `:0`
 
 ## Solución de Problemas
 
-### X no inicia - Error en /dev/tty0
-**Síntoma:** `parse_vt_settings: Cannot open /dev/tty0`
-
-**Solución:**
+### X no inicia
+**Verificar:**
 ```bash
-ls -la /dev/tty0
-sudo udevadm control --reload-rules
-sudo udevadm trigger
-sudo reboot
+cat /tmp/launcher.log
+cat /var/log/Xorg.0.log
 ```
 
 ### Launcher no se ejecuta pero X inicia
@@ -271,14 +213,6 @@ cat /tmp/launcher-app.log
 - Virtualenv no existe: `ls -la ~/consola/venv/`
 - main.py no existe: `ls -la ~/consola/game-launcher/main.py`
 - Dependencias faltantes: `~/consola/venv/bin/pip list`
-
-### Permiso denegado en sudoers
-**Error:** `sudo: /etc/sudoers.d/cerebrino-x11 is writable`
-
-**Solución:**
-```bash
-sudo chmod 0440 /etc/sudoers.d/cerebrino-x11
-```
 
 ### SSH detiene el launcher
 **Síntoma:** Cuando conecto por SSH, se detiene el launcher
@@ -310,23 +244,14 @@ pkill startx
 - `SDL_VIDEODRIVER=x11` → Fuerza SDL a usar X11 (no framebuffer)
 - `HOME=/home/cerebrino` → Home del usuario (para `~/.xinitrc`)
 
-## Notas de Seguridad
-
-- **startx ejecuta como root** → necesario para acceder a `/dev/tty0`
-- **Sudoers sin contraseña** → aceptable en máquina local/dedicada
-- **/dev/tty0 con permisos 666** → permite a cualquier usuario acceder; considera restringir a grupo específico si necesitas más seguridad
-
 ## Rollback
 
 Si algo sale mal y quieres volver a estado anterior:
 
 ```bash
 sudo rm /etc/profile.d/launcher.sh
-sudo rm /etc/sudoers.d/cerebrino-x11
-sudo rm /etc/udev/rules.d/99-tty.rules
 rm ~/.xinitrc
 sudo systemctl daemon-reload
-sudo udevadm control --reload-rules
 sudo reboot
 ```
 
@@ -336,3 +261,7 @@ sudo reboot
 - Instala todas las dependencias Python: `pip install -r requirements.txt`
 - Prueba el launcher manualmente: `python game-launcher/main.py`
 - Una vez funcione, reinicia la Pi: `sudo reboot`
+
+## Script Automatizado
+
+Existe un script que automatiza toda esta configuración. Ver `scripts/setup.sh` para más detalles.
